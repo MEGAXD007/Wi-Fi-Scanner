@@ -31,6 +31,7 @@ pub fn run(connected: Arc<AtomicBool>, rooms: Arc<Vec<String>>) {
 
         thread::spawn(move || {
             stream.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
+            println!("{}", rooms.join(";"));
 
             writeln!(&stream, "{}", rooms.join(";")).unwrap();
 

@@ -1,3 +1,4 @@
+#include <vector>
 #include <WiFi.h>
 #include <LiquidCrystal.h>
 #include "esp_eap_client.h"
@@ -12,11 +13,8 @@ uint16_t port = 7878;
 WiFiClient client;
 unsigned long lastBeat;
 
-const int button_lower = 16;
-const int button_top = 21;
-const int button_right = 17;
-const int button_left = 19;
-const int button_center = 18;
+std::vector<String> rooms;
+int selected = 0;
 
 struct Data {
   String ssid;
@@ -28,15 +26,32 @@ struct Data {
   int speed;
 };
 
+const int button_lower = 16;
+const int button_top = 21;
+const int button_right = 17;
+const int button_left = 19;
+const int button_center = 18;
+
+enum Button {NONE, LOWER, TOP, RIGHT, LEFT, CENTER};
+
+Button readButton() {
+  if (digitalRead(button_lower) == HIGH) return LOWER;
+  if (digitalRead(button_top) == HIGH) return TOP;
+  if (digitalRead(button_right) == HIGH) return RIGHT;
+  if (digitalRead(button_left) == HIGH) return LEFT;
+  if (digitalRead(button_center) == HIGH) return CENTER;
+  return NONE;
+}
+
 Data measure() {
   Data d;
-  d.ssid = SECRET_SSID;
-  d.room = "S004";
+  d.ssid = WiFi.SSID();
+  d.room = rooms[selected];
   d.multifrequency = false;
   d.frequency = "2.4"; //Hardcoded till multifrequency is implemented
   d.rssi = WiFi.RSSI();
   d.channel = WiFi.channel();
-  d.speed = 300; //Hardcoded till speedtest is implemented
+  d.speed = 404; //Hardcoded till speedtest is implemented
   return d;
 }
 
@@ -52,15 +67,32 @@ String toLine(const Data &d, char sep = ';') {
   return s;
 }
 
+std::vector<String> split(String text, char sep) {
+  std::vector<String> parts;
+  int start = 0;
+
+  while (true) {
+    int end = text.indexOf(sep, start);
+    if (end == -1) {                       // no separator left: the rest is the last part
+      parts.push_back(text.substring(start));
+      break;
+    }
+    parts.push_back(text.substring(start, end));
+    start = end + 1;
+  }
+
+  return parts;
+}
+
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  pinMode(button_lower, INPUT);
-  pinMode(button_top, INPUT);
-  pinMode(button_right, INPUT);
-  pinMode(button_left, INPUT);
-  pinMode(button_center, INPUT);
+  pinMode(button_lower, INPUT_PULLDOWN);
+  pinMode(button_top, INPUT_PULLDOWN);
+  pinMode(button_right, INPUT_PULLDOWN);
+  pinMode(button_left, INPUT_PULLDOWN);
+  pinMode(button_center, INPUT_PULLDOWN);
 
   WiFi.mode(WIFI_STA);
 
@@ -93,20 +125,45 @@ void loop() {
       return;
     }
     Serial.println("Connected to Server");
+    rooms = split(client.readStringUntil('\n'), ';');
+    selected = 0;
+    for (String room : rooms) {
+      Serial.println(room);
+    }
   }
 
-  while (lastBeat < 5000) {
-    if (digitalRead(button_center == HIGH)) {
-      client.println(toLine(measure()));
-      lastBeat = millis();
-      Serial.println("Send");
+  while (millis() - lastBeat < 5000) {
+    Button pressed = readButton();
+
+    switch(pressed) {
+      case CENTER:
+        client.println(toLine(measure()));
+        lastBeat = millis();
+        Serial.println("Send/Center");
+        break;
+
+      case RIGHT:
+        selected = (selected + 1) % rooms.size();
+        Serial.println("right");
+        break;
+
+      case LEFT:
+        selected = (selected - 1) % rooms.size();
+        Serial.println("left");
+        break;
+
+      case NONE:
+        break;
+    }
+
+    if (pressed != NONE) {
+      while (readButton() != NONE) delay(10);
     }
   }
 
   client.println("ping");
   lastBeat = millis();
   Serial.println("Send Ping");
-  
 }
 
 void printWifiData() {
