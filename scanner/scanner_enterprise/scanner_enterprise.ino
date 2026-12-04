@@ -13,6 +13,8 @@ uint16_t port = 7878;
 WiFiClient client;
 unsigned long lastBeat;
 
+LiquidCrystal lcd(32, 33, 25, 26, 27, 13);   // RS, E, D4, D5, D6, D7
+
 std::vector<String> rooms;
 int selected = 0;
 
@@ -87,6 +89,7 @@ std::vector<String> split(String text, char sep) {
 void setup() {
   Serial.begin(115200);
   delay(1000);
+  lcd.begin(16, 1);
 
   pinMode(button_lower, INPUT_PULLDOWN);
   pinMode(button_top, INPUT_PULLDOWN);
@@ -113,6 +116,7 @@ void setup() {
 
   Serial.println();
   Serial.println("Connected");
+  show("WiFi Connected");
   printWifiData();
 }
 
@@ -140,16 +144,19 @@ void loop() {
         client.println(toLine(measure()));
         lastBeat = millis();
         Serial.println("Send/Center");
+        show("Sent Scan");
         break;
 
       case RIGHT:
         selected = (selected + 1) % rooms.size();
         Serial.println("right");
+        show(rooms[selected]);
         break;
 
       case LEFT:
         selected = (selected - 1) % rooms.size();
         Serial.println("left");
+        show(rooms[selected]);
         break;
 
       case NONE:
@@ -175,4 +182,13 @@ void printWifiData() {
 
   Serial.print("SSID: ");
   Serial.println(WiFi.SSID());
+}
+
+// Fix for the display internally working as a 16x2, while being a 16x1
+void show(String text) {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print(text.substring(0, 8));
+  lcd.setCursor(0, 1);
+  lcd.print(text.substring(8, 16));
 }
