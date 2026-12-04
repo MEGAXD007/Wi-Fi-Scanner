@@ -89,7 +89,7 @@ std::vector<String> split(String text, char sep) {
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  lcd.begin(16, 1);
+  lcd.begin(16, 2);
 
   pinMode(button_lower, INPUT_PULLDOWN);
   pinMode(button_top, INPUT_PULLDOWN);
