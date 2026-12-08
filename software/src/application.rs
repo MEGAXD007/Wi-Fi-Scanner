@@ -336,7 +336,7 @@ fn load_locations() -> Vec<Location> {
 
 fn query_locations() -> rusqlite::Result<Vec<Location>> {
     let conn = Connection::open(DB)?;
-    let mut stmt = conn.prepare("SELECT id, name, ssid FROM location ORDER BY name")?;
+    let mut stmt = conn.prepare("SELECT id, name, ssid FROM location ORDER BY id")?;
     let rows = stmt.query_map([], |row| {
         Ok(Location { id: row.get(0)?, name: row.get(1)?, ssid: row.get(2)? })
     })?;
