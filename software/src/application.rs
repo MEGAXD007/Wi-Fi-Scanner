@@ -56,6 +56,9 @@ struct App {
     selected_floor: usize,
     locations: Vec<Location>,
     selected_location: usize,
+    new_name: String,       // text fields of the "add location" form
+    new_ssid: String,
+    confirm_delete: bool,   // true = waiting for "Yes, delete"
     scans: HashMap<String, i32>,   // room -> RSSI of its latest scan
     selected_room: Option<String>,
     details: Option<RoomDetails>,
@@ -102,6 +105,9 @@ impl App {
             selected_floor: 0,
             locations: load_locations(),
             selected_location: 0,
+            new_name: String::new(),
+            new_ssid: String::new(),
+            confirm_delete: false,
             scans: HashMap::new(),
             selected_room: None,
             details: None,
@@ -128,6 +134,9 @@ impl App {
         }
 
         let location_changed = self.refresh_location != Some(self.selected_location);
+        if location_changed {
+            self.confirm_delete = false;
+        }
         if !location_changed && self.last_refresh.elapsed() < Duration::from_secs(2) {
             return;
         }
@@ -145,6 +154,41 @@ impl App {
 
         self.refresh_location = Some(self.selected_location);
         self.last_refresh = Instant::now();
+    }
+
+    fn add_location(&mut self) {
+        let name = self.new_name.trim().to_string();
+        let ssid = self.new_ssid.trim().to_string();
+        if name.is_empty() || ssid.is_empty() {
+            return;
+        }
+
+        if let Err(e) = insert_location(&name, &ssid) {
+            println!("insert_location: {e}");
+            return;
+        }
+
+        self.new_name.clear();
+        self.new_ssid.clear();
+        self.locations = load_locations();
+        self.selected_location = self.locations.len().saturating_sub(1);   // the new one has the highest id
+    }
+
+    fn delete_selected_location(&mut self) {
+        let Some(id) = self.location_id() else { return };
+
+        if let Err(e) = remove_location(id) {
+            println!("remove_location: {e}");
+            return;
+        }
+
+        self.locations = load_locations();
+        self.selected_location = 0;
+        self.confirm_delete = false;
+        self.scans.clear();
+        self.details = None;
+        self.heatmap_stale = true;
+        self.refresh_location = None;   // forces a reload of the scans
     }
 
     fn show_sidebar(&mut self, ui: &mut egui::Ui) {
@@ -177,6 +221,10 @@ impl App {
                     });
             });
 
+            ui.collapsing("Manage locations", |ui| {
+                self.show_location_manager(ui);
+            });
+
             ui.separator();
             self.show_details(ui);
 
@@ -186,6 +234,34 @@ impl App {
             });
             ui.ctx().request_repaint_after(Duration::from_millis(500));
         });
+    }
+
+    fn show_location_manager(&mut self, ui: &mut egui::Ui) {
+        ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text("Name"));
+        ui.add(egui::TextEdit::singleline(&mut self.new_ssid).hint_text("SSID"));
+        if ui.button("Add location").clicked() {
+            self.add_location();
+        }
+
+        if self.locations.is_empty() {
+            return;
+        }
+
+        ui.separator();
+        if self.confirm_delete {
+            let name = self.locations.get(self.selected_location).map(|l| l.name.clone()).unwrap_or_default();
+            ui.label(format!("Delete '{name}' and all its scans?"));
+            ui.horizontal(|ui| {
+                if ui.button("Yes, delete").clicked() {
+                    self.delete_selected_location();
+                }
+                if ui.button("Cancel").clicked() {
+                    self.confirm_delete = false;
+                }
+            });
+        } else if ui.button("Delete selected location").clicked() {
+            self.confirm_delete = true;
+        }
     }
 
     fn show_details(&self, ui: &mut egui::Ui) {
@@ -342,6 +418,25 @@ fn query_locations() -> rusqlite::Result<Vec<Location>> {
     })?;
     let list = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(list)
+}
+
+fn insert_location(name: &str, ssid: &str) -> rusqlite::Result<()> {
+    let conn = Connection::open(DB)?;
+    conn.execute("INSERT INTO location (name, ssid) VALUES (?1, ?2)", params![name, ssid])?;
+    Ok(())
+}
+
+// Deletes the location together with its scans, all or nothing
+fn remove_location(id: i64) -> rusqlite::Result<()> {
+    let mut conn = Connection::open(DB)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "DELETE FROM data WHERE measurement_id IN (SELECT id FROM measurement WHERE location_id = ?1)",
+        [id],
+    )?;
+    tx.execute("DELETE FROM measurement WHERE location_id = ?1", [id])?;
+    tx.execute("DELETE FROM location WHERE id = ?1", [id])?;
+    tx.commit()
 }
 
 fn load_scans(location_id: i64) -> HashMap<String, i32> {
