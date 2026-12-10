@@ -1,7 +1,5 @@
 use std::sync::{atomic::AtomicBool, Arc};
 use std::thread;
-use std::fs::File;
-use std::io::prelude::*;
 
 mod backend;
 mod application;

@@ -154,7 +154,7 @@ void loop() {
         break;
 
       case LEFT:
-        selected = (selected - 1) % rooms.size();
+        selected = (selected + rooms.size() - 1) % rooms.size();
         Serial.println("left");
         show(rooms[selected]);
         break;
