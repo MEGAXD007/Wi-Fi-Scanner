@@ -1,10 +1,10 @@
 use std::net::{TcpListener};
-use rusqlite::{Connection, Result, params};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 use std::thread;
 use std::time::Duration;
-use chrono::Local;
+use rusqlite::{Connection, Result, params};
+use jiff::{Timestamp, Unit};
 
 struct Data {
     ssid: String,
@@ -14,7 +14,6 @@ struct Data {
     rssi: i32,
     channel: i32,
     speed: i32,
-    date: String,
     time: String
 }
 
@@ -53,7 +52,6 @@ pub fn run(connected: Arc<AtomicBool>, rooms: Arc<Vec<String>>) {
 }
 
 fn decrypt(mdata: Vec<&str>) -> Data {
-    let time = Local::now();
 
     Data {
         ssid: mdata[0].to_string(),
@@ -63,8 +61,7 @@ fn decrypt(mdata: Vec<&str>) -> Data {
         rssi: mdata[4].parse::<i32>().unwrap(),
         channel: mdata[5].parse::<i32>().unwrap(),
         speed: mdata[6].parse::<i32>().unwrap(),
-        date: time.format("%d.%m.%y").to_string(),
-        time: time.format("%H:%M").to_string()
+        time: Timestamp::now().round(Unit::Second).unwrap().to_string()
     }
 }
 
@@ -88,7 +85,6 @@ fn open_db() -> Result<Connection> {
                 id              INTEGER PRIMARY KEY,
                 location_id     INTEGER NOT NULL,
                 room            TEXT NOT NULL,
-                date            TEXT NOT NULL,
                 time            TEXT NOT NULL,
                 FOREIGN KEY (location_id) REFERENCES location(id)
             ) STRICT",
@@ -116,8 +112,8 @@ fn write_db(data: &Data) -> Result<Connection> {
 
     if !data.multifrequency {
         conn.execute(
-        "INSERT INTO measurement (location_id, room, date, time) VALUES (?1, ?2, ?3, ?4)",
-            params![1,data.room, data.date, data.time] // location_id currently hardcoded
+        "INSERT INTO measurement (location_id, room, time) VALUES (?1, ?2, ?3)",
+            params![1, data.room, data.time] // location_id currently hardcoded
             )?;
         }
 

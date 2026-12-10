@@ -28,7 +28,6 @@ struct DataRow {
 
 struct RoomDetails {
     measurement_id: i64,
-    date: String,
     time: String,
     rows: Vec<DataRow>,
 }
@@ -269,8 +268,7 @@ impl App {
             (Some(room), Some(d)) => {
                 ui.label(format!("Room: {room}"));
                 ui.label(format!("Scan: #{}", d.measurement_id));
-                ui.label(format!("Date: {}", d.date));
-                ui.label(format!("Time: {}", d.time));
+                ui.label(format!("Time: {}", d.time.replace('T', " ")));
                 for row in &d.rows {
                     ui.separator();
                     ui.label(format!("Frequency: {}", row.frequency));
@@ -470,12 +468,12 @@ fn query_details(location_id: i64, room: &str) -> rusqlite::Result<Option<RoomDe
 
     let latest = conn
         .query_row(
-            "SELECT id, date, time FROM measurement WHERE location_id = ?1 AND room = ?2 ORDER BY id DESC LIMIT 1",
+            "SELECT id, time FROM measurement WHERE location_id = ?1 AND room = ?2 ORDER BY id DESC LIMIT 1",
             params![location_id, room],
-            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)),
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
         )
         .optional()?;
-    let Some((measurement_id, date, time)) = latest else { return Ok(None) };
+    let Some((measurement_id, time)) = latest else { return Ok(None) };
 
     let mut stmt = conn.prepare("SELECT frequency, rssi, channel, speed FROM data WHERE measurement_id = ?1")?;
     let rows = stmt.query_map([measurement_id], |row| {
@@ -483,7 +481,7 @@ fn query_details(location_id: i64, room: &str) -> rusqlite::Result<Option<RoomDe
     })?;
     let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
 
-    Ok(Some(RoomDetails { measurement_id, date, time, rows }))
+    Ok(Some(RoomDetails { measurement_id, time, rows }))
 }
 
 // ---------------------------------------------------------------
