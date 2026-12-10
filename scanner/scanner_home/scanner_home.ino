@@ -97,7 +97,7 @@ void setup() {
 
   Serial.print("Connecting to: ");
   Serial.println(ssid);
-  WiFi.begin(ssid);
+  WiFi.begin(ssid, pass);
 
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
@@ -125,6 +125,8 @@ void loop() {
       Serial.println(room);
     }
   }
+
+  show(rooms[selected]);
 
   while (millis() - lastBeat < 5000) {
     Button pressed = readButton();
