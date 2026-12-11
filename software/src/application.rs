@@ -271,7 +271,7 @@ impl App {
                 ui.label(format!("Time: {}", d.time.replace('T', " ")));
                 for row in &d.rows {
                     ui.separator();
-                    ui.label(format!("Frequency: {}", row.frequency));
+                    ui.label(format!("Frequency: {} GHz", row.frequency));
                     ui.label(format!("RSSI: {} dBm", row.rssi));
                     ui.label(format!("Channel: {}", row.channel));
                     ui.label(format!("Speed: {}", row.speed));
