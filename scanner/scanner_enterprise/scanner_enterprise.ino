@@ -12,6 +12,9 @@ char ip[] = SECRET_IP;
 uint16_t port = 7878;
 WiFiClient client;
 unsigned long lastBeat;
+unsigned long messageUntil = 0;
+bool showingMessage = false;
+const unsigned long MESSAGE_MS = 2000;
 
 LiquidCrystal lcd(32, 33, 25, 26, 27, 13);   // RS, E, D4, D5, D6, D7
 
@@ -123,12 +126,14 @@ void setup() {
 void loop() {
   if (!client.connected()) {
     Serial.println("Connecting to Server...");
+    show("Connecting Server");
     if (!client.connect(ip, port)) {
       Serial.println("Connection failed");
       delay(5000);
       return;
     }
     Serial.println("Connected to Server");
+    show("Connected Server");
     rooms = split(client.readStringUntil('\n'), ';');
     selected = 0;
     for (String room : rooms) {
@@ -145,6 +150,8 @@ void loop() {
         lastBeat = millis();
         Serial.println("Send/Center");
         show("Sent Scan");
+        showingMessage = true;
+        messageUntil = millis() + MESSAGE_MS;
         break;
 
       case RIGHT:
@@ -162,6 +169,12 @@ void loop() {
       case NONE:
         break;
     }
+
+    if (showingMessage && (long)(millis() - messageUntil) >= 0) {
+      showingMessage = false;
+      show(rooms[selected]);
+    }
+
 
     if (pressed != NONE) {
       while (readButton() != NONE) delay(10);
